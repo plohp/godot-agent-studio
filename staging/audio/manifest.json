@@ -1,0 +1,17 @@
+{
+  "jump.wav": {
+    "target_game_path": "game/assets/audio/jump.wav",
+    "notes": "Short (~0.18s) bouncy upward pitch-sweep jump SFX, normalized to -16 LUFS",
+    "status": "pending_review"
+  },
+  "pickup.wav": {
+    "target_game_path": "game/assets/audio/pickup.wav",
+    "notes": "Short (~0.25s) bright two-tone crystal collect chime SFX (E6-B6), normalized to -16 LUFS",
+    "status": "pending_review"
+  },
+  "win.wav": {
+    "target_game_path": "game/assets/audio/win.wav",
+    "notes": "Short (~0.65s) celebratory ascending 3-note arpeggio victory fanfare SFX (C5-E5-G5+C6), normalized to -16 LUFS",
+    "status": "pending_review"
+  }
+}

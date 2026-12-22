@@ -1,0 +1,12 @@
+{
+  "crystal.glb": {
+    "target_game_path": "game/assets/models/crystal.glb",
+    "notes": "Faceted 6-sided double-ended low-poly crystal with glowing cyan/teal metallic-emissive Principled BSDF material; centered at origin, 0.40m x 0.40m x 0.80m (Y-up), 24 tris (18 faces, 14 verts)",
+    "status": "pending_review"
+  },
+  "hazard.glb": {
+    "target_game_path": "game/assets/models/hazard.glb",
+    "notes": "Low-poly patrolling hazard drone/mine (icosphere core + 6 spikes along \u00b1X/\u00b1Y/\u00b1Z) with dark metallic body and bright red emissive warning spikes; centered at origin, 0.90m diameter (0.90m x 0.90m x 0.90m), 116 tris (116 faces, 84 verts)",
+    "status": "pending_review"
+  }
+}

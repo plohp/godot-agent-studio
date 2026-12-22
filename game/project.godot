@@ -1,0 +1,14 @@
+; Engine configuration file.
+; Generated for godot-agent-studio (Godot 4.3+)
+
+config_version=5
+
+[application]
+
+config/name="Agent Studio 3D Sandbox"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "Forward Plus")
+
+[rendering]
+
+renderer/rendering_method="forward_plus"

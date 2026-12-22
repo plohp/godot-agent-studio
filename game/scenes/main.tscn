@@ -1,0 +1,190 @@
+[gd_scene load_steps=18 format=3 uid="uid://agent_studio_main"]
+
+[ext_resource type="Script" path="res://scripts/game_manager.gd" id="1_manager"]
+[ext_resource type="Script" path="res://scripts/player.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/crystal.gd" id="3_crystal"]
+[ext_resource type="Script" path="res://scripts/hazard.gd" id="4_hazard"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.22, 0.25, 0.3, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(20, 1, 20)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+size = Vector3(20, 1, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_player"]
+albedo_color = Color(0.15, 0.85, 0.95, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_player"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_player"]
+material = SubResource("StandardMaterial3D_player")
+size = Vector3(1, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_crystal"]
+albedo_color = Color(0.95, 0.82, 0.2, 1)
+emission_enabled = true
+emission = Color(0.95, 0.75, 0.15, 1)
+emission_energy_multiplier = 1.5
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_crystal"]
+radius = 0.6
+
+[sub_resource type="PrismMesh" id="PrismMesh_crystal"]
+material = SubResource("StandardMaterial3D_crystal")
+size = Vector3(0.7, 1, 0.7)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hazard"]
+albedo_color = Color(0.92, 0.15, 0.15, 1)
+emission_enabled = true
+emission = Color(0.85, 0.1, 0.1, 1)
+emission_energy_multiplier = 0.8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hazard"]
+size = Vector3(1.2, 1.2, 1.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_hazard"]
+material = SubResource("StandardMaterial3D_hazard")
+size = Vector3(1.2, 1.2, 1.2)
+
+[sub_resource type="Environment" id="Environment_default"]
+background_mode = 1
+background_color = Color(0.15, 0.18, 0.24, 1)
+ambient_light_color = Color(0.5, 0.55, 0.65, 1)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_manager")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_default")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 8, 0)
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.766044, 0.642788, 0, -0.642788, 0.766044, 0, 12, 14)
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("BoxShape3D_floor")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("BoxMesh_floor")
+
+[node name="Player" type="CharacterBody3D" parent="." groups=["player"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("2_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
+shape = SubResource("BoxShape3D_player")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Player"]
+mesh = SubResource("BoxMesh_player")
+
+[node name="Crystal1" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1, -6)
+script = ExtResource("3_crystal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Crystal1"]
+shape = SubResource("SphereShape3D_crystal")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Crystal1"]
+mesh = SubResource("PrismMesh_crystal")
+
+[node name="Crystal2" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, -6)
+script = ExtResource("3_crystal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Crystal2"]
+shape = SubResource("SphereShape3D_crystal")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Crystal2"]
+mesh = SubResource("PrismMesh_crystal")
+
+[node name="Crystal3" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1, 6)
+script = ExtResource("3_crystal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Crystal3"]
+shape = SubResource("SphereShape3D_crystal")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Crystal3"]
+mesh = SubResource("PrismMesh_crystal")
+
+[node name="Crystal4" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, 6)
+script = ExtResource("3_crystal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Crystal4"]
+shape = SubResource("SphereShape3D_crystal")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Crystal4"]
+mesh = SubResource("PrismMesh_crystal")
+
+[node name="Crystal5" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -7)
+script = ExtResource("3_crystal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Crystal5"]
+shape = SubResource("SphereShape3D_crystal")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Crystal5"]
+mesh = SubResource("PrismMesh_crystal")
+
+[node name="Hazard1" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.75, -3)
+script = ExtResource("4_hazard")
+patrol_offset = Vector3(10, 0, 0)
+patrol_speed = 3.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Hazard1"]
+shape = SubResource("BoxShape3D_hazard")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Hazard1"]
+mesh = SubResource("BoxMesh_hazard")
+
+[node name="Hazard2" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.75, 3)
+script = ExtResource("4_hazard")
+patrol_offset = Vector3(-10, 0, 0)
+patrol_speed = 3.5
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Hazard2"]
+shape = SubResource("BoxShape3D_hazard")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Hazard2"]
+mesh = SubResource("BoxMesh_hazard")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="ScoreLabel" type="Label" parent="HUD"]
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 260.0
+offset_bottom = 44.0
+text = "Crystals: 0 / 5"
+
+[node name="TimerLabel" type="Label" parent="HUD"]
+offset_left = 20.0
+offset_top = 48.0
+offset_right = 260.0
+offset_bottom = 76.0
+text = "Time: 0.0s"
+
+[node name="StatusLabel" type="Label" parent="HUD"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 20.0
+offset_right = 220.0
+offset_bottom = 56.0
+horizontal_alignment = 1
+text = ""
