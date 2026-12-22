@@ -33,7 +33,10 @@ python3 tools/studio.py blender-export path/to/make_prop.py prop.glb --notes "Lo
 # Normalize/convert audio via FFmpeg into staging/audio/
 python3 tools/studio.py audio-process raw.wav jump.wav --lufs -16 --notes "Jump SFX"
 
-# Review and approve/reject staged art & audio assets
+# Preview staged 3D models & audio in a local browser dashboard (with Approve/Reject buttons)
+python3 tools/studio.py preview
+
+# Or review and approve/reject staged art & audio assets in the terminal
 python3 tools/studio.py review
 ```
 

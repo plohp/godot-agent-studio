@@ -4,11 +4,16 @@
 from __future__ import annotations
 
 import argparse
+import html
+import http.server
 import json
 import os
 import shutil
+import socketserver
 import subprocess
 import sys
+import urllib.parse
+import webbrowser
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -184,6 +189,41 @@ def cmd_audio_process(args: argparse.Namespace) -> int:
     return 0
 
 
+def _apply_decision(category: str, filename: str, decision: str) -> tuple[bool, str]:
+    """Approve or reject a staged asset and persist manifest.json."""
+    folder = STAGING_ART_DIR if category == "art" else STAGING_AUDIO_DIR
+    manifest_path = folder / "manifest.json"
+    if not manifest_path.exists():
+        return False, f"No manifest found for {category}."
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    safe_name = Path(filename).name
+    if safe_name not in manifest:
+        return False, f"Asset not found in manifest: {safe_name}"
+
+    meta = manifest[safe_name]
+    staged_file = folder / safe_name
+    target_rel = meta["target_game_path"]
+
+    if decision == "approve":
+        if not staged_file.exists():
+            return False, f"Staged file missing on disk: {safe_name}"
+        dest = (PROJECT_ROOT / target_rel).resolve()
+        if GAME_DIR.resolve() not in dest.parents:
+            return False, f"Target path must be inside game/: {target_rel}"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(staged_file, dest)
+        meta["status"] = "approved"
+        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        return True, f"Copied to {target_rel}"
+
+    if decision == "reject":
+        meta["status"] = "rejected"
+        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        return True, f"Marked {safe_name} rejected"
+
+    return False, f"Unsupported decision: {decision}"
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     """List or interactively approve/reject staged art and audio assets."""
     any_pending = False
@@ -192,7 +232,6 @@ def cmd_review(args: argparse.Namespace) -> int:
         if not manifest_path.exists():
             continue
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        changed = False
         for filename, meta in list(manifest.items()):
             if meta.get("status") != "pending_review":
                 continue
@@ -206,24 +245,172 @@ def cmd_review(args: argparse.Namespace) -> int:
                 continue
             choice = input("  Approve and copy into game/? [y]es / [r]eject / [s]kip: ").strip().lower()
             if choice == "y":
-                if not staged_file.exists():
-                    print("  ! Staged file is missing on disk; skipping.")
-                    continue
-                dest = (PROJECT_ROOT / target_rel).resolve()
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(staged_file, dest)
-                meta["status"] = "approved"
-                changed = True
-                print(f"  -> Copied to {target_rel}")
+                ok, msg = _apply_decision(category, filename, "approve")
+                print(f"  -> {msg}" if ok else f"  ! {msg}")
             elif choice == "r":
-                meta["status"] = "rejected"
-                changed = True
-                print("  -> Marked rejected.")
-        if changed:
-            manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+                ok, msg = _apply_decision(category, filename, "reject")
+                print(f"  -> {msg}" if ok else f"  ! {msg}")
 
     if not any_pending:
         print("No staged art or audio assets pending review.")
+    return 0
+
+
+def _render_preview_html() -> str:
+    """Build a self-contained HTML review dashboard for staged 3D models and audio."""
+    sections: list[str] = []
+    for category, title, folder in [
+        ("art", "3D Models & Art", STAGING_ART_DIR),
+        ("audio", "Music & SFX", STAGING_AUDIO_DIR),
+    ]:
+        manifest_path = folder / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+        cards: list[str] = []
+        for filename, meta in manifest.items():
+            staged_file = folder / filename
+            size_kb = f"{staged_file.stat().st_size / 1024:.1f} KB" if staged_file.exists() else "missing"
+            status = meta.get("status", "pending_review")
+            notes = html.escape(str(meta.get("notes", "")))
+            target = html.escape(str(meta.get("target_game_path", "")))
+            safe_name = html.escape(filename)
+            url_path = f"/{category}/{urllib.parse.quote(filename)}"
+            ext = Path(filename).suffix.lower()
+
+            if category == "art" and ext in {".glb", ".gltf"}:
+                media = (
+                    f'<model-viewer src="{url_path}" alt="{safe_name}" '
+                    f'auto-rotate camera-controls shadow-intensity="1" '
+                    f'style="width:100%;height:260px;background:#0f172a;border-radius:10px;"></model-viewer>'
+                )
+            elif category == "art" and ext in {".png", ".jpg", ".jpeg", ".webp"}:
+                media = f'<img src="{url_path}" alt="{safe_name}" style="width:100%;height:260px;object-fit:contain;background:#0f172a;border-radius:10px;" />'
+            elif category == "audio":
+                media = f'<audio controls preload="metadata" src="{url_path}" style="width:100%;margin:12px 0;"></audio>'
+            else:
+                media = f'<a href="{url_path}" style="color:#38bdf8;">Download {safe_name}</a>'
+
+            badge_color = {"pending_review": "#f59e0b", "approved": "#22c55e", "rejected": "#ef4444"}.get(
+                status, "#64748b"
+            )
+            cards.append(
+                f"""
+                <div class="card">
+                  <div class="card-header">
+                    <strong>{safe_name}</strong>
+                    <span class="badge" style="background:{badge_color};">{html.escape(status)}</span>
+                  </div>
+                  {media}
+                  <div class="meta">
+                    <div><b>Target:</b> <code>{target}</code></div>
+                    <div><b>Size:</b> {size_kb}</div>
+                    <div><b>Notes:</b> {notes}</div>
+                  </div>
+                  <div class="actions">
+                    <button class="btn approve" onclick="decide('{category}','{safe_name}','approve')">Approve &amp; Copy</button>
+                    <button class="btn reject" onclick="decide('{category}','{safe_name}','reject')">Reject</button>
+                  </div>
+                </div>
+                """
+            )
+        body = "".join(cards) if cards else '<p class="empty">No staged assets yet.</p>'
+        sections.append(f"<section><h2>{title}</h2><div class='grid'>{body}</div></section>")
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Godot Agent Studio — Staging Review</title>
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+  <style>
+    body {{ font-family: system-ui, -apple-system, sans-serif; background: #020617; color: #e2e8f0; margin: 0; padding: 28px; }}
+    h1 {{ margin: 0 0 6px; font-size: 1.6rem; }}
+    .sub {{ color: #94a3b8; margin: 0 0 24px; font-size: 0.95rem; }}
+    h2 {{ margin: 28px 0 14px; font-size: 1.2rem; color: #f8fafc; }}
+    .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }}
+    .card {{ background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }}
+    .card-header {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; }}
+    .badge {{ font-size: 0.75rem; font-weight: 600; color: #020617; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; }}
+    .meta {{ font-size: 0.85rem; color: #cbd5e1; display: flex; flex-direction: column; gap: 4px; }}
+    code {{ background: #0f172a; padding: 2px 6px; border-radius: 5px; font-size: 0.8rem; color: #7dd3fc; }}
+    .actions {{ display: flex; gap: 10px; margin-top: auto; padding-top: 6px; }}
+    .btn {{ flex: 1; border: none; border-radius: 8px; padding: 9px 12px; font-weight: 600; cursor: pointer; }}
+    .btn.approve {{ background: #22c55e; color: #052e16; }}
+    .btn.approve:hover {{ background: #4ade80; }}
+    .btn.reject {{ background: #334155; color: #f8fafc; }}
+    .btn.reject:hover {{ background: #ef4444; }}
+    .empty {{ color: #64748b; }}
+  </style>
+</head>
+<body>
+  <h1>Godot Agent Studio — Staging Review</h1>
+  <p class="sub">Inspect 3D models (drag to orbit, scroll to zoom) and listen to SFX before copying them into <code>game/assets/</code>.</p>
+  {''.join(sections)}
+  <script>
+    async function decide(category, filename, decision) {{
+      const res = await fetch('/api/decide', {{
+        method: 'POST',
+        headers: {{ 'Content-Type': 'application/json' }},
+        body: JSON.stringify({{ category, filename, decision }})
+      }});
+      const data = await res.json();
+      if (!res.ok) {{ alert(data.message || 'Action failed'); return; }}
+      location.reload();
+    }}
+  </script>
+</body>
+</html>"""
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    """Serve a local browser review dashboard for staging/ art and audio."""
+
+    class StagingHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *h_args, **h_kwargs):
+            super().__init__(*h_args, directory=str(STAGING_DIR), **h_kwargs)
+
+        def log_message(self, format: str, *log_args) -> None:  # noqa: A002
+            pass
+
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path in {"/", "/index.html"}:
+                content = _render_preview_html().encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
+                self.end_headers()
+                self.wfile.write(content)
+                return
+            super().do_GET()
+
+        def do_POST(self) -> None:  # noqa: N802
+            if self.path != "/api/decide":
+                self.send_error(404)
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            ok, msg = _apply_decision(
+                str(payload.get("category", "")),
+                str(payload.get("filename", "")),
+                str(payload.get("decision", "")),
+            )
+            body = json.dumps({"ok": ok, "message": msg}).encode("utf-8")
+            self.send_response(200 if ok else 400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    socketserver.TCPServer.allow_reuse_address = True
+    url = f"http://127.0.0.1:{args.port}/"
+    with socketserver.TCPServer(("127.0.0.1", args.port), StagingHandler) as httpd:
+        print(f"Staging review dashboard running at {url} (Ctrl+C to stop)")
+        if not args.no_open:
+            webbrowser.open(url)
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            print("\nStopped preview server.")
     return 0
 
 
@@ -257,9 +444,14 @@ def main() -> int:
     p_au.add_argument("--notes", default="", help="Review notes (SFX/music, loopable, mood)")
     p_au.set_defaults(func=cmd_audio_process)
 
-    p_rev = sub.add_parser("review", help="Review and approve staged art/audio assets")
+    p_rev = sub.add_parser("review", help="Review and approve staged art/audio assets in the terminal")
     p_rev.add_argument("--list", dest="list_only", action="store_true", help="List pending assets without prompting")
     p_rev.set_defaults(func=cmd_review)
+
+    p_prev = sub.add_parser("preview", help="Open a local browser dashboard to inspect and approve staged assets")
+    p_prev.add_argument("--port", type=int, default=8765, help="Local port (default 8765)")
+    p_prev.add_argument("--no-open", action="store_true", help="Do not auto-open the system browser")
+    p_prev.set_defaults(func=cmd_preview)
 
     args = parser.parse_args()
     return args.func(args)
