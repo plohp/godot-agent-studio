@@ -177,7 +177,14 @@ def cmd_audio_process(args: argparse.Namespace) -> int:
     if args.fade_out > 0:
         filters.append(f"afade=t=out:d={args.fade_out}")
 
-    cmd = [ffmpeg, "-y", "-i", str(in_path), "-af", ",".join(filters), str(out_path)]
+    cmd = [ffmpeg, "-y", "-i", str(in_path), "-af", ",".join(filters)]
+    if out_path.suffix.lower() == ".wav":
+        # loudnorm upsamples to 192 kHz, which makes FFmpeg emit WAVE_FORMAT_EXTENSIBLE (0xFFFE)
+        # that Godot 4 rejects. Force standard 44.1 kHz 16-bit PCM (0x0001).
+        cmd.extend(["-ar", "44100", "-c:a", "pcm_s16le"])
+    elif out_path.suffix.lower() == ".ogg":
+        cmd.extend(["-ar", "44100", "-c:a", "libvorbis"])
+    cmd.append(str(out_path))
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if proc.returncode != 0:
         print(f"FAIL (exit {proc.returncode})\n{proc.stderr.strip()}", file=sys.stderr)
